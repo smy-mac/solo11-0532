@@ -1,0 +1,20 @@
+{
+  "scene_id": "bench/hydraulic/normal",
+  "request_id": "r0",
+  "expected_version": 0,
+  "config": {
+    "hydraulic": {
+      "L": 2,
+      "M": 2,
+      "V0": 10,
+      "Pa": 100,
+      "P0": 2,
+      "k": 2,
+      "x": 0,
+      "v": 0,
+      "V": 5,
+      "Imax": 1,
+      "eta": 1
+    }
+  }
+}

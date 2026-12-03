@@ -1,0 +1,13 @@
+{
+  "scene_id": "bench/bus/normal",
+  "request_id": "r0",
+  "expected_version": 0,
+  "config": {
+    "bus": {
+      "Smax": 10,
+      "S": 0,
+      "critical": 2,
+      "ordinary": 3
+    }
+  }
+}

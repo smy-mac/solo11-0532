@@ -1,0 +1,9 @@
+{
+  "scene_id": "bench/float/normal",
+  "request_id": "r1",
+  "expected_version": 1,
+  "h": 2,
+  "F": 10000,
+  "tick": 0,
+  "sample_id": "s1"
+}

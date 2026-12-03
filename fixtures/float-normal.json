@@ -1,0 +1,44 @@
+[
+  {
+    "command": "float create",
+    "input": {
+      "scene_id": "bench/float/normal",
+      "request_id": "r0",
+      "expected_version": 0,
+      "config": {
+        "float": {
+          "Z": 5,
+          "s": 1,
+          "K": 1000,
+          "H": 6,
+          "C": 1,
+          "z": 0
+        }
+      }
+    }
+  },
+  {
+    "command": "float step",
+    "input": {
+      "scene_id": "bench/float/normal",
+      "request_id": "r1",
+      "expected_version": 1,
+      "h": 2,
+      "F": 10000,
+      "tick": 0,
+      "sample_id": "s1"
+    }
+  },
+  {
+    "command": "float step",
+    "input": {
+      "scene_id": "bench/float/normal",
+      "request_id": "r2",
+      "expected_version": 2,
+      "h": 0,
+      "F": -10000,
+      "tick": 1,
+      "sample_id": "s2"
+    }
+  }
+]

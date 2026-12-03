@@ -1,0 +1,73 @@
+[
+  {
+    "command": "bus create",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r0",
+      "expected_version": 0,
+      "config": {
+        "bus": {
+          "Smax": 10,
+          "S": 0,
+          "critical": 2,
+          "ordinary": 3
+        }
+      }
+    }
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r1",
+      "expected_version": 1,
+      "source": "synthetic DC rig",
+      "G": 2,
+      "tick": 0,
+      "sample_id": "s1"
+    }
+  },
+  {
+    "command": "bus rearm",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r2",
+      "expected_version": 2,
+      "load": "ordinary"
+    },
+    "reject": "INSUFFICIENT_RESERVE"
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r3",
+      "expected_version": 2,
+      "source": "synthetic DC rig",
+      "G": 8,
+      "tick": 1,
+      "sample_id": "s3"
+    }
+  },
+  {
+    "command": "bus rearm",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r4",
+      "expected_version": 3,
+      "load": "ordinary"
+    }
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/recovery",
+      "request_id": "r5",
+      "expected_version": 4,
+      "source": "synthetic DC rig",
+      "G": 2,
+      "tick": 2,
+      "sample_id": "s5"
+    }
+  }
+]

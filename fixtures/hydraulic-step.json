@@ -1,0 +1,11 @@
+{
+  "scene_id": "bench/hydraulic/normal",
+  "request_id": "r1",
+  "expected_version": 1,
+  "source": "synthetic cylinder rig",
+  "d": 2,
+  "A": 8,
+  "g": 1,
+  "tick": 0,
+  "sample_id": "s1"
+}

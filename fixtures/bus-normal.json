@@ -1,0 +1,54 @@
+[
+  {
+    "command": "bus create",
+    "input": {
+      "scene_id": "bench/bus/normal",
+      "request_id": "r0",
+      "expected_version": 0,
+      "config": {
+        "bus": {
+          "Smax": 10,
+          "S": 0,
+          "critical": 2,
+          "ordinary": 3
+        }
+      }
+    }
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/normal",
+      "request_id": "r1",
+      "expected_version": 1,
+      "source": "synthetic DC rig",
+      "G": 5,
+      "tick": 0,
+      "sample_id": "s1"
+    }
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/normal",
+      "request_id": "r2",
+      "expected_version": 2,
+      "source": "synthetic DC rig",
+      "G": 5,
+      "tick": 1,
+      "sample_id": "s2"
+    }
+  },
+  {
+    "command": "bus step",
+    "input": {
+      "scene_id": "bench/bus/normal",
+      "request_id": "r3",
+      "expected_version": 3,
+      "source": "synthetic DC rig",
+      "G": 5,
+      "tick": 2,
+      "sample_id": "s3"
+    }
+  }
+]

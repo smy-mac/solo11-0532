@@ -1,0 +1,9 @@
+{
+  "scene_id": "bench/bus/normal",
+  "request_id": "r1",
+  "expected_version": 1,
+  "source": "synthetic DC rig",
+  "G": 5,
+  "tick": 0,
+  "sample_id": "s1"
+}

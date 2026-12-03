@@ -1,0 +1,89 @@
+[
+  {
+    "command": "hydraulic create",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r0",
+      "expected_version": 0,
+      "config": {
+        "hydraulic": {
+          "L": 2,
+          "M": 2,
+          "V0": 10,
+          "Pa": 100,
+          "P0": 2,
+          "k": 2,
+          "x": 0,
+          "v": 0,
+          "V": 5,
+          "Imax": 1,
+          "eta": 1
+        }
+      }
+    }
+  },
+  {
+    "command": "hydraulic fault",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r1",
+      "expected_version": 1,
+      "valve": "INLET_STUCK"
+    }
+  },
+  {
+    "command": "hydraulic step",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r2",
+      "expected_version": 2,
+      "source": "synthetic cylinder rig",
+      "d": 2,
+      "A": 8,
+      "g": 1,
+      "tick": 0,
+      "sample_id": "s2"
+    }
+  },
+  {
+    "command": "hydraulic repair",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r3",
+      "expected_version": 3,
+      "evidence_id": "bench-3",
+      "valve": "INLET_STUCK",
+      "repair_generation": 1,
+      "lock_generation": 0,
+      "bench_passed": true
+    }
+  },
+  {
+    "command": "hydraulic step",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r4",
+      "expected_version": 4,
+      "source": "synthetic cylinder rig",
+      "d": -2,
+      "A": 0,
+      "g": 0,
+      "tick": 1,
+      "sample_id": "s4"
+    }
+  },
+  {
+    "command": "hydraulic step",
+    "input": {
+      "scene_id": "bench/hydraulic/recovery",
+      "request_id": "r5",
+      "expected_version": 5,
+      "source": "synthetic cylinder rig",
+      "d": 2,
+      "A": 8,
+      "g": 1,
+      "tick": 2,
+      "sample_id": "s5"
+    }
+  }
+]

@@ -1,0 +1,553 @@
+{
+  "inlet-normal": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/inlet-normal",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 0,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 0,
+            "critical": 2,
+            "ordinary": 3
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/inlet-normal",
+        "request_id": "r1",
+        "expected_version": 1,
+        "h": 2,
+        "g": 1,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s1"
+      }
+    }
+  ],
+  "inlet-recovery": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 0,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 0,
+            "critical": 2,
+            "ordinary": 3
+          }
+        }
+      }
+    },
+    {
+      "command": "hydraulic fault",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r1",
+        "expected_version": 1,
+        "valve": "INLET_STUCK"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r2",
+        "expected_version": 2,
+        "h": 2,
+        "g": 1,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s2"
+      }
+    },
+    {
+      "command": "hydraulic repair",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r3",
+        "expected_version": 3,
+        "evidence_id": "bench-3",
+        "valve": "INLET_STUCK",
+        "repair_generation": 0,
+        "lock_generation": 0,
+        "bench_passed": true
+      },
+      "reject": "REPAIR_GENERATION_MISMATCH"
+    },
+    {
+      "command": "hydraulic repair",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r4",
+        "expected_version": 3,
+        "evidence_id": "bench-4",
+        "valve": "INLET_STUCK",
+        "repair_generation": 1,
+        "lock_generation": 0,
+        "bench_passed": true
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r5",
+        "expected_version": 4,
+        "h": 0,
+        "g": 0,
+        "F": -10000,
+        "tick": 1,
+        "sample_id": "s5"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r6",
+        "expected_version": 5,
+        "h": 2,
+        "g": 1,
+        "F": 10000,
+        "tick": 2,
+        "sample_id": "s6"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r7",
+        "expected_version": 6,
+        "load": "critical"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r8",
+        "expected_version": 7,
+        "load": "ordinary"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/inlet-recovery",
+        "request_id": "r9",
+        "expected_version": 8,
+        "h": 2,
+        "g": 0,
+        "F": 0,
+        "tick": 3,
+        "sample_id": "s9"
+      }
+    }
+  ],
+  "relief-normal": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/relief-normal",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 2,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 0,
+            "critical": 4,
+            "ordinary": 0
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/relief-normal",
+        "request_id": "r1",
+        "expected_version": 1,
+        "h": 3,
+        "g": 2,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s1"
+      }
+    }
+  ],
+  "relief-recovery": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 2,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 0,
+            "critical": 4,
+            "ordinary": 0
+          }
+        }
+      }
+    },
+    {
+      "command": "hydraulic fault",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r1",
+        "expected_version": 1,
+        "valve": "RELIEF_STUCK"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r2",
+        "expected_version": 2,
+        "h": 3,
+        "g": 2,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s2"
+      }
+    },
+    {
+      "command": "hydraulic repair",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r3",
+        "expected_version": 3,
+        "evidence_id": "bench-3",
+        "valve": "RELIEF_STUCK",
+        "repair_generation": 1,
+        "lock_generation": 1,
+        "bench_passed": true
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r4",
+        "expected_version": 4,
+        "h": 0,
+        "g": 2,
+        "F": -10000,
+        "tick": 1,
+        "sample_id": "s4"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r5",
+        "expected_version": 5,
+        "load": "critical"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/relief-recovery",
+        "request_id": "r6",
+        "expected_version": 6,
+        "h": 0,
+        "g": 0,
+        "F": 0,
+        "tick": 2,
+        "sample_id": "s6"
+      }
+    }
+  ],
+  "storm-normal": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/storm-normal",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 2,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 3,
+            "critical": 2,
+            "ordinary": 1
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-normal",
+        "request_id": "r1",
+        "expected_version": 1,
+        "h": 1,
+        "g": 1,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s1"
+      }
+    }
+  ],
+  "storm-recovery": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 2,
+            "V0": 10,
+            "Pa": 100,
+            "P0": 2,
+            "k": 2,
+            "x": 0,
+            "v": 2,
+            "V": 5,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 10,
+            "S": 3,
+            "critical": 2,
+            "ordinary": 1
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r1",
+        "expected_version": 1,
+        "h": 6,
+        "g": 1,
+        "F": 10000,
+        "tick": 0,
+        "sample_id": "s1"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r2",
+        "expected_version": 2,
+        "h": 0,
+        "g": 1,
+        "F": 0,
+        "tick": 1,
+        "sample_id": "s2"
+      }
+    },
+    {
+      "command": "float resume",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r3",
+        "expected_version": 3,
+        "generation": 1
+      },
+      "reject": "NOT_READY_TO_RESUME"
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r4",
+        "expected_version": 3,
+        "h": 0,
+        "g": 1,
+        "F": 0,
+        "tick": 2,
+        "sample_id": "s4"
+      }
+    },
+    {
+      "command": "float resume",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r5",
+        "expected_version": 4,
+        "generation": 1
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r6",
+        "expected_version": 5,
+        "h": 1,
+        "g": 1,
+        "F": 10000,
+        "tick": 3,
+        "sample_id": "s6"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r7",
+        "expected_version": 6,
+        "load": "critical"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r8",
+        "expected_version": 7,
+        "load": "ordinary"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/storm-recovery",
+        "request_id": "r9",
+        "expected_version": 8,
+        "h": 1,
+        "g": 0,
+        "F": 0,
+        "tick": 4,
+        "sample_id": "s9"
+      }
+    }
+  ]
+}
