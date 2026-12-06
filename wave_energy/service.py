@@ -2,7 +2,7 @@
 import json
 import sqlite3
 
-from . import simulation
+from . import simulation, trim
 from .store import ASSETS, LEDGERS, Scene
 from .values import InvariantError, Rejection, dump, identity, integer
 
@@ -43,13 +43,44 @@ def lookup_evidence(scene, command, data):
     return None
 
 
+TRIM_VERBS = ('open', 'move', 'close')
+
+
+def parse_command(command):
+    """Split a command into ``(mode, action)``, accepting trim aliases."""
+    parts = command.split()
+    if len(parts) == 2:
+        mode, action = parts
+        if mode == 'trim' and action in TRIM_VERBS:
+            return 'joint', f'trim-{action}'
+        return mode, action
+    if (len(parts) == 3 and parts[0] == 'joint' and parts[1] == 'trim'
+            and parts[2] in TRIM_VERBS):
+        return 'joint', f'trim-{parts[2]}'
+    raise Rejection('INVALID_OBJECT', command=command)
+
+
 def execute(scene, command, data, checkpoint):
-    mode, action = command.split()
+    mode, action = parse_command(command)
     current = scene.row['version'] if scene.row else 0
     expected = integer(data, 'expected_version', 0, 2**63 - 2)
     if expected != current:
         raise Rejection('VERSION_CONFLICT', current=current)
-    if action == 'create':
+    if action.startswith('trim-'):
+        if action not in trim.WRITE_ACTIONS:
+            raise Rejection('INVALID_OBJECT', command=command)
+        if not scene.row:
+            raise Rejection('SCENE_NOT_FOUND')
+        if action == 'trim-open':
+            result = trim.open_order(scene, data)
+        elif action == 'trim-move':
+            result = trim.apply_move(scene, data)
+        else:
+            result = trim.close_order(scene, data)
+        tick = next_tick = scene.row['tick']
+        scene.db.execute('UPDATE scenes SET version=?,tick=? WHERE scene_id=?',
+                         (current + 1, next_tick, scene.name))
+    elif action == 'create':
         result = simulation.create(scene, mode, data)
         next_tick = tick = 0
     else:
@@ -73,6 +104,21 @@ def execute(scene, command, data, checkpoint):
 
 def no_checkpoint(_phase):
     pass
+
+
+def trim_query(db, data):
+    """Read-only trim query: current order, usage and live recommended route."""
+    try:
+        name = identity(data, 'scene_id')
+    except Rejection as error:
+        return failure(error.code, **error.details)
+    try:
+        projection = trim.view(db, name)
+        if projection is None:
+            return failure('TRIM_ORDER_NOT_FOUND', scene_id=name)
+        return dict(ok=True, scene_id=name, **projection)
+    except Rejection as error:
+        return failure(error.code, scene_id=name, **error.details)
 
 
 def write(db, command, data, checkpoint=no_checkpoint):
@@ -134,6 +180,12 @@ def show(db, mode, name, request=None, tick=None):
                     receipt=json.loads(receipt['result']))
     if not scene.row:
         return failure('SCENE_NOT_FOUND')
+    if mode == 'trim':
+        projection = trim.view(db, name)
+        if projection is None:
+            return failure('TRIM_ORDER_NOT_FOUND', scene_id=name)
+        return dict(ok=True, scene_id=name, mode='trim', version=scene.row['version'],
+                    next_tick=scene.row['tick'], trim=projection)
     if mode == 'joint' and scene.row['mode'] != mode or mode != 'joint' and mode not in scene.config():
         return failure('ASSET_NOT_FOUND', asset=mode)
     tables = (*ASSETS, *LEDGERS) if mode == 'joint' else ASSET_VIEW[mode]
@@ -143,6 +195,9 @@ def show(db, mode, name, request=None, tick=None):
     if tick is not None:
         history = {table: [row for row in rows if row['tick'] == tick]
                    for table, rows in history.items()}
-    return dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
-                next_tick=scene.row['tick'], config=scene.config(),
-                initial=json.loads(scene.row['initial']), state=state, history=history)
+    result = dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
+                  next_tick=scene.row['tick'], config=scene.config(),
+                  initial=json.loads(scene.row['initial']), state=state, history=history)
+    if mode == 'joint':
+        result['trim'] = trim.view(db, name)
+    return result

@@ -7,15 +7,17 @@ from pathlib import Path
 
 from .audit import audit
 from .demo import demo
-from .service import failure, show, write
+from .service import failure, show, trim_query, write
 from .store import connect, initialize
 from .values import dump, parse
 
 
-COMMANDS = {'joint': ('create', 'step', 'show'),
+COMMANDS = {'joint': ('create', 'step', 'trim-open', 'trim-move', 'trim-close',
+                      'trim-query', 'show'),
             'float': ('create', 'step', 'resume', 'show'),
             'hydraulic': ('create', 'step', 'fault', 'repair', 'show'),
-            'bus': ('create', 'step', 'rearm', 'show')}
+            'bus': ('create', 'step', 'rearm', 'show'),
+            'trim': ('open', 'move', 'close', 'query', 'show')}
 
 
 def dispatch(db, command, *, data=None, scene=None, request=None, tick=None):
@@ -25,6 +27,12 @@ def dispatch(db, command, *, data=None, scene=None, request=None, tick=None):
         return demo(dispatch, db)
     if command == 'audit':
         return audit(db, scene)
+    if command in ('joint trim-query', 'trim query'):
+        db.execute('BEGIN')
+        try:
+            return trim_query(db, data)
+        finally:
+            db.rollback()
     mode, action = command.split()
     if action == 'show':
         db.execute('BEGIN')

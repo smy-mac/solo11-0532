@@ -61,5 +61,31 @@ CREATE TABLE IF NOT EXISTS supply_entries (
     PRIMARY KEY(scene_id, tick), FOREIGN KEY(scene_id,tick,source_id) REFERENCES samples(scene_id,tick,source_id),
     FOREIGN KEY(scene_id,upstream_tick) REFERENCES bus_entries(scene_id,tick)
 );
+CREATE TABLE IF NOT EXISTS trim_orders (
+    scene_id TEXT NOT NULL REFERENCES scenes,
+    order_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    opened_tick INTEGER NOT NULL CHECK(opened_tick BETWEEN 0 AND 10000),
+    status TEXT NOT NULL CHECK(status IN ('ACTIVE','CLOSED')),
+    definition TEXT NOT NULL,
+    opened_version INTEGER NOT NULL,
+    closed_version INTEGER,
+    handover TEXT,
+    PRIMARY KEY(scene_id, order_id),
+    UNIQUE(scene_id, version)
+);
+CREATE TABLE IF NOT EXISTS trim_moves (
+    scene_id TEXT NOT NULL REFERENCES scenes,
+    order_id TEXT NOT NULL,
+    seq INTEGER NOT NULL CHECK(seq >= 1),
+    version INTEGER NOT NULL,
+    tick INTEGER NOT NULL CHECK(tick BETWEEN 0 AND 10000),
+    request_id TEXT NOT NULL,
+    to_height INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(scene_id, order_id, seq),
+    UNIQUE(scene_id, version),
+    FOREIGN KEY(scene_id, order_id) REFERENCES trim_orders(scene_id, order_id)
+);
 PRAGMA user_version=1;
 COMMIT;
