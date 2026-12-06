@@ -38,7 +38,9 @@ done
 | --- | --- |
 | `joint create` | `config` 对象内包含 `float`、`hydraulic`、`bus` 三段 |
 | `float create` / `hydraulic create` / `bus create` | `config` 对象内仅含对应段 |
-| `joint step` | `h`、`F`、`g` |
+| `joint step` | `h`、`F`、`g`；场景已签保供单时按单内前缀策略执行事先决定的派票/留空，并校验样本与尚可能序列相符 |
+| `shift sign`（别名 `joint shift`、`joint shift-sign`） | `sheet_id`、`horizon`、`sequences`（≤4 份完整 `h/F/g` 序列）、`tickets`（≤6 张具名票及首末拍）、可选 `preference` |
+| `shift show SCENE` | 查询保供单、核定保底张数、下一拍决定及所依据的已报前缀；`joint show` 的 `shift` 段同内容 |
 | `float step` | `h`、`F` |
 | `hydraulic step` | `source` 台架来源、`d` 有符号位移、`A` 可用机械能、`g` 请求放液量 |
 | `bus step` | `source` 台架来源、`G` 外部注入的直流能量 |
@@ -78,9 +80,33 @@ done
 | 维修 | `INVALID_FAULT`、`VALVE_ALREADY_FAULTED`、`REPAIR_GENERATION_MISMATCH`、`NO_ACTIVE_FAULT`、`REPAIR_CHECK_REQUIRED` |
 | 发电请求未满足 | `INSUFFICIENT_OIL`、`CURRENT_LIMIT`、`PARKED`、`LOCKED` |
 | 供电与重接 | `SUPPLIED`、`INSUFFICIENT_ENERGY`、`CRITICAL_CUT`、`CUT`、`DISABLED`、`UNKNOWN_LOAD`、`LOAD_NOT_CUT`、`CRITICAL_NOT_ON`、`INSUFFICIENT_RESERVE` |
+| 班次保供单 | `SHIFT_SHEET_EXISTS`、`SHIFT_LOADS_NOT_ON`、`SHIFT_PLAN_INFEASIBLE`、`SHIFT_SEQUENCE_MISMATCH`、`SHIFT_SHEET_NOT_FOUND` |
 | 查询与运行 | `RECEIPT_NOT_FOUND`、`INTERNAL_INVARIANT`、`STORAGE_ERROR`、`AUDIT_MISMATCH` |
 
 成功写入从提交后返回。非物理变更推进版本但保持拍号。相同请求同文优先返回原回执。接受过的样本或维修证据可换身份重放原回执，前提是除版本与请求身份外的载荷一致。业务拒绝留下可查询的回执。改正后的载荷应使用新请求身份。审计在临时 SQLite 库重放已提交事实，比较期初配置、投影和分录，定位首个不符对象及拍号。
+
+## 班次保供单（`wave_energy/shift_supply.py`）
+
+值班员要在收到本拍放液回报之前决定是否给普通组派活。对已创建的联合场景可签一张**班次保供单**：它覆盖从签单时当前拍开始的连续 `horizon`（1–6）拍，携带至多 4 份班前给定的完整备选样本序列（每份是等长的 `{h,F,g}` 序列，值班员不能改动，也不能跨序列拼接片段）和至多 6 张具名作业票（每张给绝对拍号窗口 `first_tick`/`last_tick`，首末均可用，窗口必须落在覆盖区间内）。签单时关键组与普通组都必须处于 `ON`。
+
+```bash
+python3 -B -m wave_energy --db "$D/wave.sqlite" shift sign --input shift-sign.json
+python3 -B -m wave_energy --db "$D/wave.sqlite" shift show demo/shift
+python3 -B -m wave_energy --db "$D/wave.sqlite" joint show demo/shift   # 结果中的 shift 段
+```
+
+`shift sign` 也可写成 `joint shift` 或 `joint shift-sign`；三种写法落同一条事实。签单载荷沿用公共字段 `scene_id`、`request_id`、`expected_version`，另需 `sheet_id`（可省略，默认 `sheet-<request_id>`）、`horizon`（可省略，取序列长度）、`sequences`、`tickets`，可选 `preference`（当前唯一稳定偏好 `EARLY`，默认值）。序列也接受 `[[h,F,g],...]` 简写，票的窗口字段也接受 `first`/`last`。
+
+签单时用真实的 `heave`→`hydraulics`→`electrical` 结算链对每条候选路径逐拍精确仿真（油量、活塞位置、闭锁、母线余额与容量都原样参与），在**因果策略树**上优化：每个前缀节点只选一个动作（一张窗口内且未完工的票，或 `IDLE` 留空），该动作对所有在该节点分叉的下一条样本共用——截至上一拍实报相同的序列必须同决定。首要目标是最大化所有备选序列中完工数的最小值，即回执与查询中的核定 `guaranteed`（保底张数）；只有在保底张数相同的安排之间，才按“越早完工越优先”的稳定字典序偏好选择（逐拍跨序列完工总数按早拍优先编码比较，平手时留空优先、票按 `ticket_id` 字典序）。找不到能对所有序列守住每一拍关键供电的策略时拒绝 `SHIFT_PLAN_INFEASIBLE`。
+
+签单只写保供单与策略，不耗油、不耗电、不推进拍号（版本照常 +1）。之后 `joint step` 仍提交原字段：系统先按已接纳前缀解析本拍**事先决定的动作**，再校验新来的 `(h,F,g)` 必须是某条仍可能成立序列的下一条样本；不符则业务拒绝 `SHIFT_SEQUENCE_MISMATCH`（回执带 `possible_sequences`），样本、油量、拍号与待办票全部回滚保留。校验通过后按决定结账：
+
+- 派票：电气结算仍按关键组优先、母线容量与实得电量执行；只有普通组当拍收到整拍需求电量（`SUPPLIED`）时该票才完工，已完工票不重复计数；若电量不足，普通组按原规则被 `CUT`，之后须走原 `bus rearm ordinary` 重接手续。
+- 留空（`IDLE`）：普通组当拍实供为零，台账理由记 `SHIFT_IDLE`，其接通状态 `ON` 原样保留，未用能量按母线容量存入或弃能。
+
+`joint show` 与 `shift show` 的 `shift` 段给出核定保底张数、偏好、全部序列与票状态（`PENDING`/`COMPLETED`/`EXPIRED` 及完工拍）、已报前缀、`next_decision`（下一拍决定及其 `based_on_prefix`）和逐拍 `outcomes`（动作、接纳样本、仍可能序列、完工票、普通组实供与理由）；`joint step` 回执的 `shift` 段同样列出本拍动作与实际完工票，因此回执能看出实际完工的是哪张票。未签单的联合场景与原来完全一致地供电（`joint show` 的 `shift` 为 `null`，step 回执无 `shift` 段）。每个场景至多一张保供单；重复签单返回 `SHIFT_SHEET_EXISTS`，相同请求同文仍走原回执。审计在临时库按事实重放签单与全部逐拍完工（`shift_sheets`、`shift_outcomes` 纳入投影比对）。
+
+验收样例（仓库回归 `tests/test_shift_supply.py` 全部覆盖）：浮子零位且各拍 `h=F=0`，油罐期初 3 L（`M=3,V0=10,Pa=100,P0=1,k=2`，缸 `L=2,x=0`，发电机 `V=10,Imax=1,eta=1`），母线期初/容量 2 J、两组各 2 J；三拍序列 `g=(1,0,1)` 与 `(0,1,1)` 的实际发电正是 `(6,0,4)` 与 `(0,6,4)` J，三张票各限当拍。事后全知可各办两张，但一张可执行的因果单只能保底一张：签出首拍 `IDLE`——第一种实报下首拍余电只存下 2 J、第二拍仅够关键组，末拍办 `t2`（共 1 张）；第二种实报下首拍后即分辨，第二拍办 `t1`、末拍办 `t2`（共 2 张）。另以母线 6 J、两拍零放液、仅末拍票的账验证：首拍留空后普通组未领电、仍 `ON`、母线余 4 J；关库重开后错报末拍 `g=1` 被拒且实绩/油量/待办票保留，换请求号补报 `g=0` 后末拍票在无重接操作下完工，重送已受理样本取回原回执。
 
 ## 首版以外的方向
 

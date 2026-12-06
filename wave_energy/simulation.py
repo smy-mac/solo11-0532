@@ -1,6 +1,6 @@
 """Physical tick orchestration and explicit inter-ledger handoffs."""
 
-from . import electrical, heave, hydraulics
+from . import electrical, heave, hydraulics, shift_supply
 from .values import Rejection, dump, exact, fields, identity, integer, number, require
 
 
@@ -40,6 +40,7 @@ def step(scene, mode, data, checkpoint):
     raw = {key: data[key] for key in STEP[mode]}
     if mode in ('hydraulic', 'bus'):
         identity(data, 'source')
+    shift_ctx = shift_supply.prepare(scene, data) if mode == 'joint' else None
     scene.db.execute('INSERT INTO samples VALUES (?,?,?,?,?)',
                      (scene.name, tick, source, mode, dump(raw)))
     c = scene.config()
@@ -69,9 +70,11 @@ def step(scene, mode, data, checkpoint):
     elif mode == 'bus':
         G = number(data, 'G')
     if 'bus' in c:
+        ordinary_action = 'IDLE' if shift_ctx is not None and shift_ctx['action']['kind'] == 'IDLE' else 'AUTO'
         bus, states, delivery = electrical.step(c['bus'], scene.state('buses'),
                                                 scene.state('critical_loads'),
-                                                scene.state('ordinary_loads'), G)
+                                                scene.state('ordinary_loads'), G,
+                                                ordinary_action)
         scene.save('buses', bus)
         for name, state in states.items():
             scene.save(f'{name}_loads', state)
@@ -87,7 +90,10 @@ def step(scene, mode, data, checkpoint):
         new += gen['loss'] + delivery['served'] + delivery['spill']
         require(old == new, 'joint balance')
         entries['balance'] = dict(input=old, output=new)
-    return dict(tick=tick, interval=[tick, tick+1], sample_id=source, entries=entries)
+    result = dict(tick=tick, interval=[tick, tick+1], sample_id=source, entries=entries)
+    if shift_ctx is not None:
+        result['shift'] = shift_supply.settle(scene, shift_ctx, data, entries)
+    return result
 
 
 def change(scene, action, data, version):

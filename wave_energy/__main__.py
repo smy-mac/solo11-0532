@@ -12,10 +12,11 @@ from .store import connect, initialize
 from .values import dump, parse
 
 
-COMMANDS = {'joint': ('create', 'step', 'show'),
+COMMANDS = {'joint': ('create', 'step', 'show', 'shift', 'shift-sign'),
             'float': ('create', 'step', 'resume', 'show'),
             'hydraulic': ('create', 'step', 'fault', 'repair', 'show'),
-            'bus': ('create', 'step', 'rearm', 'show')}
+            'bus': ('create', 'step', 'rearm', 'show'),
+            'shift': ('sign', 'show')}
 
 
 def dispatch(db, command, *, data=None, scene=None, request=None, tick=None):

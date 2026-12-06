@@ -13,6 +13,7 @@ from .store import ASSETS, LEDGERS, connect, initialize
 PROJECTIONS = {
     'samples': 'tick', **dict.fromkeys(LEDGERS, 'tick'),
     'maintenance': 'version', **dict.fromkeys(ASSETS, 'scene_id'), 'scenes': 'scene_id',
+    'shift_sheets': 'sheet_id', 'shift_outcomes': 'tick',
 }
 
 

@@ -2,7 +2,7 @@
 import json
 import sqlite3
 
-from . import simulation
+from . import simulation, shift_supply
 from .store import ASSETS, LEDGERS, Scene
 from .values import InvariantError, Rejection, dump, identity, integer
 
@@ -43,15 +43,36 @@ def lookup_evidence(scene, command, data):
     return None
 
 
+def parse_command(command):
+    parts = command.split()
+    if len(parts) == 2:
+        mode, action = parts
+        if mode == 'joint' and action in ('shift', 'shift-sign'):
+            # Convenience aliases: sign the shift sheet from the joint namespace.
+            return 'shift', 'sign'
+        return mode, action
+    if len(parts) == 3 and parts[0] == 'joint' and parts[1] == 'shift' and parts[2] == 'sign':
+        return 'shift', 'sign'
+    raise Rejection('INVALID_OBJECT', command=command)
+
+
 def execute(scene, command, data, checkpoint):
-    mode, action = command.split()
+    mode, action = parse_command(command)
     current = scene.row['version'] if scene.row else 0
     expected = integer(data, 'expected_version', 0, 2**63 - 2)
     if expected != current:
         raise Rejection('VERSION_CONFLICT', current=current)
+    shift_sign = mode == 'shift' and action == 'sign'
     if action == 'create':
         result = simulation.create(scene, mode, data)
         next_tick = tick = 0
+    elif shift_sign:
+        if not scene.row:
+            raise Rejection('SCENE_NOT_FOUND')
+        result = shift_supply.sign(scene, data)
+        tick = next_tick = scene.row['tick']
+        scene.db.execute('UPDATE scenes SET version=?,tick=? WHERE scene_id=?',
+                         (current+1, next_tick, scene.name))
     else:
         if not scene.row:
             raise Rejection('SCENE_NOT_FOUND')
@@ -134,6 +155,12 @@ def show(db, mode, name, request=None, tick=None):
                     receipt=json.loads(receipt['result']))
     if not scene.row:
         return failure('SCENE_NOT_FOUND')
+    if mode == 'shift':
+        projection = shift_supply.view(db, name)
+        if projection is None:
+            return failure('SHIFT_SHEET_NOT_FOUND', scene_id=name)
+        return dict(ok=True, scene_id=name, mode='shift', version=scene.row['version'],
+                    next_tick=scene.row['tick'], shift=projection)
     if mode == 'joint' and scene.row['mode'] != mode or mode != 'joint' and mode not in scene.config():
         return failure('ASSET_NOT_FOUND', asset=mode)
     tables = (*ASSETS, *LEDGERS) if mode == 'joint' else ASSET_VIEW[mode]
@@ -143,6 +170,9 @@ def show(db, mode, name, request=None, tick=None):
     if tick is not None:
         history = {table: [row for row in rows if row['tick'] == tick]
                    for table, rows in history.items()}
-    return dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
-                next_tick=scene.row['tick'], config=scene.config(),
-                initial=json.loads(scene.row['initial']), state=state, history=history)
+    result = dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
+                  next_tick=scene.row['tick'], config=scene.config(),
+                  initial=json.loads(scene.row['initial']), state=state, history=history)
+    if mode == 'joint':
+        result['shift'] = shift_supply.view(db, name)
+    return result
