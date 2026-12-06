@@ -2,7 +2,7 @@
 import json
 import sqlite3
 
-from . import simulation
+from . import planner, simulation
 from .store import ASSETS, LEDGERS, Scene
 from .values import InvariantError, Rejection, dump, identity, integer
 
@@ -52,6 +52,10 @@ def execute(scene, command, data, checkpoint):
     if action == 'create':
         result = simulation.create(scene, mode, data)
         next_tick = tick = 0
+    elif action == 'plan':
+        if not scene.row:
+            raise Rejection('SCENE_NOT_FOUND')
+        return planner.plan(scene, data, scene.row['tick'])
     else:
         if not scene.row:
             raise Rejection('SCENE_NOT_FOUND')
@@ -75,7 +79,7 @@ def no_checkpoint(_phase):
     pass
 
 
-def write(db, command, data, checkpoint=no_checkpoint):
+def write(db, command, data, checkpoint=no_checkpoint, readonly=False):
     try:
         if not isinstance(data, dict):
             raise Rejection('INVALID_OBJECT')
@@ -89,16 +93,16 @@ def write(db, command, data, checkpoint=no_checkpoint):
         began = True
         prior = db.execute('SELECT * FROM receipts WHERE scene_id=? AND request_id=?',
                            (name, rid)).fetchone()
-        if prior:
+        if prior and not readonly:
             result = (json.loads(prior['result']) if prior['command'] == command
                       and prior['payload'] == body else failure('REQUEST_CONFLICT'))
         else:
             scene = Scene(db, name)
             db.execute('SAVEPOINT operation')
             try:
-                result = lookup_evidence(scene, command, data)
-                if result is None:
-                    result = execute(scene, command, data, checkpoint)
+                stored = lookup_evidence(scene, command, data) if not readonly else None
+                result = stored if stored is not None else execute(scene, command, data,
+                                                                   checkpoint)
             except Rejection as error:
                 db.execute('ROLLBACK TO operation')
                 result = failure(error.code, scene_id=name, request_id=rid,
@@ -106,9 +110,11 @@ def write(db, command, data, checkpoint=no_checkpoint):
                                  next_tick=scene.row['tick'] if scene.row else 0,
                                  **error.details)
             db.execute('RELEASE operation')
-            db.execute('INSERT INTO receipts VALUES (?,?,?,?,?)',
-                       (name, rid, command, body, dump(result)))
-        db.commit()
+            if not readonly:
+                db.execute('INSERT INTO receipts VALUES (?,?,?,?,?)',
+                           (name, rid, command, body, dump(result)))
+        if not readonly:
+            db.commit()
         return json.loads(dump(result))
     except (sqlite3.Error, InvariantError) as error:
         code = 'INTERNAL_INVARIANT' if isinstance(error, InvariantError) else 'STORAGE_ERROR'

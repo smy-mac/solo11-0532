@@ -50,11 +50,12 @@ def exact(value):
     return Fraction(value)
 
 
-def fields(data, *names):
+def fields(data, *names, optional=()):
     if not isinstance(data, dict):
         raise Rejection('INVALID_OBJECT')
-    missing = sorted(set(names) - data.keys())
-    extra = sorted(data.keys() - set(names))
+    required = tuple(name for name in names if name not in optional)
+    missing = sorted(set(required) - data.keys())
+    extra = sorted(data.keys() - set(names) - set(optional))
     if missing or extra:
         raise Rejection('INVALID_FIELDS', missing=missing, extra=extra)
 

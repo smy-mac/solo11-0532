@@ -549,5 +549,229 @@
         "sample_id": "s9"
       }
     }
+  ],
+  "trial-normal": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 3,
+            "V0": 10,
+            "Pa": 100,
+            "P0": "0.5",
+            "k": 3,
+            "x": 0,
+            "v": 3,
+            "V": 10,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 3,
+            "S": 0,
+            "critical": 2,
+            "ordinary": 1,
+            "close_critical": 1,
+            "close_ordinary": 1
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r1",
+        "expected_version": 1,
+        "tick": 0,
+        "sample_id": "s1",
+        "h": 0,
+        "F": 0,
+        "g": 0
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r2",
+        "expected_version": 2,
+        "tick": 1,
+        "sample_id": "s2",
+        "h": 0,
+        "F": 0,
+        "g": 1
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r3",
+        "expected_version": 3,
+        "tick": 2,
+        "sample_id": "s3",
+        "h": 0,
+        "F": 0,
+        "g": 0
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r4",
+        "expected_version": 4,
+        "tick": 3,
+        "sample_id": "s4",
+        "h": 0,
+        "F": 0,
+        "g": 1,
+        "g_trial": "both"
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-normal",
+        "request_id": "r5",
+        "expected_version": 5,
+        "tick": 4,
+        "sample_id": "s5",
+        "h": 0,
+        "F": 0,
+        "g": 1
+      }
+    }
+  ],
+  "trial-recovery": [
+    {
+      "command": "joint create",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r0",
+        "expected_version": 0,
+        "config": {
+          "float": {
+            "Z": 5,
+            "s": 1,
+            "K": 1000,
+            "H": 6,
+            "C": 1,
+            "z": 0
+          },
+          "hydraulic": {
+            "L": 2,
+            "M": 3,
+            "V0": 10,
+            "Pa": 100,
+            "P0": "0.5",
+            "k": 3,
+            "x": 0,
+            "v": 3,
+            "V": 10,
+            "Imax": 1,
+            "eta": 1
+          },
+          "bus": {
+            "Smax": 3,
+            "S": 0,
+            "critical": 2,
+            "ordinary": 1,
+            "close_critical": 1,
+            "close_ordinary": 1
+          }
+        }
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r1",
+        "expected_version": 1,
+        "tick": 0,
+        "sample_id": "s1",
+        "h": 0,
+        "F": 0,
+        "g": 0
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r2",
+        "expected_version": 2,
+        "tick": 1,
+        "sample_id": "s2",
+        "h": 0,
+        "F": 0,
+        "g": 1
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r3",
+        "expected_version": 3,
+        "tick": 2,
+        "sample_id": "s3",
+        "h": 0,
+        "F": 0,
+        "g": 0
+      }
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r4",
+        "expected_version": 4,
+        "tick": 3,
+        "sample_id": "s4",
+        "h": 0,
+        "F": 0,
+        "g": 0,
+        "g_trial": "both"
+      }
+    },
+    {
+      "command": "bus rearm",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r5",
+        "expected_version": 5,
+        "load": "critical"
+      },
+      "reject": "INSUFFICIENT_RESERVE"
+    },
+    {
+      "command": "joint step",
+      "input": {
+        "scene_id": "demo/trial-recovery",
+        "request_id": "r6",
+        "expected_version": 5,
+        "tick": 4,
+        "sample_id": "s6",
+        "h": 0,
+        "F": 0,
+        "g": 1
+      }
+    }
   ]
 }

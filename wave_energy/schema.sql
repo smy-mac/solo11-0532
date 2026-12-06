@@ -61,5 +61,12 @@ CREATE TABLE IF NOT EXISTS supply_entries (
     PRIMARY KEY(scene_id, tick), FOREIGN KEY(scene_id,tick,source_id) REFERENCES samples(scene_id,tick,source_id),
     FOREIGN KEY(scene_id,upstream_tick) REFERENCES bus_entries(scene_id,tick)
 );
+CREATE TABLE IF NOT EXISTS trial_entries (
+    scene_id TEXT NOT NULL, tick INTEGER NOT NULL, source_id TEXT NOT NULL,
+    upstream_tick INTEGER CHECK(upstream_tick = tick), payload TEXT NOT NULL,
+    PRIMARY KEY(scene_id, tick),
+    FOREIGN KEY(scene_id,tick,source_id) REFERENCES samples(scene_id,tick,source_id),
+    FOREIGN KEY(scene_id,upstream_tick) REFERENCES supply_entries(scene_id,tick)
+);
 PRAGMA user_version=1;
 COMMIT;

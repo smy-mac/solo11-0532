@@ -29,7 +29,8 @@ def create(scene, mode, data):
 
 
 def step(scene, mode, data, checkpoint):
-    fields(data, *BASE, 'tick', 'sample_id', *STEP[mode])
+    optional = ('g_trial',) if mode == 'joint' else ()
+    fields(data, *BASE, 'tick', 'sample_id', *STEP[mode], optional=optional)
     if scene.row['mode'] != mode:
         raise Rejection('WRONG_STEP_OWNER', owner=scene.row['mode'])
     tick = integer(data, 'tick', 0, 9999)
@@ -38,11 +39,16 @@ def step(scene, mode, data, checkpoint):
         raise Rejection('LATE_TICK' if tick < current else 'SKIPPED_TICK', current=current)
     source = identity(data, 'sample_id')
     raw = {key: data[key] for key in STEP[mode]}
+    if 'g_trial' in data:
+        raw['g_trial'] = data['g_trial']
     if mode in ('hydraulic', 'bus'):
         identity(data, 'source')
     scene.db.execute('INSERT INTO samples VALUES (?,?,?,?,?)',
                      (scene.name, tick, source, mode, dump(raw)))
-    c = scene.config()
+    return run_step(scene, mode, data, checkpoint, tick, source, scene.config())
+
+
+def run_step(scene, mode, data, checkpoint, tick, source, c):
     entries = {}
     parked = False
     if 'float' in c:
@@ -56,6 +62,7 @@ def step(scene, mode, data, checkpoint):
     elif mode == 'hydraulic':
         d = integer(data, 'd', -2000, 2000)
         A = number(data, 'A')
+    trial = data.get('g_trial', 'wait') if mode == 'joint' else None
     if 'hydraulic' in c:
         cylinder, tank, pump, gen = hydraulics.step(
             c['hydraulic'], scene.state('cylinders'), scene.state('accumulators'),
@@ -69,9 +76,12 @@ def step(scene, mode, data, checkpoint):
     elif mode == 'bus':
         G = number(data, 'G')
     if 'bus' in c:
-        bus, states, delivery = electrical.step(c['bus'], scene.state('buses'),
-                                                scene.state('critical_loads'),
-                                                scene.state('ordinary_loads'), G)
+        bus_state, critical, ordinary = (scene.state('buses'),
+                                         scene.state('critical_loads'),
+                                         scene.state('ordinary_loads'))
+        electrical.validate(bus_state, critical, ordinary, trial)
+        bus, states, delivery = electrical.step(c['bus'], bus_state, critical, ordinary,
+                                                G, trial)
         scene.save('buses', bus)
         for name, state in states.items():
             scene.save(f'{name}_loads', state)
@@ -80,11 +90,19 @@ def step(scene, mode, data, checkpoint):
                                        mode == 'joint')
         entries['supply'] = scene.ledger('supply_entries', tick, source,
                                           delivery['loads'], True)
+        if trial not in (None, 'wait'):
+            entries['trial'] = scene.ledger('trial_entries', tick, source, dict(
+                action=trial, targets=list(electrical.closed_names(trial)),
+                attempted=delivery['attempted'], picked_up=delivery['picked_up'],
+                critical=states['critical']['mode'], ordinary=states['ordinary']['mode'],
+                reasons={name: row['reason'] for name, row in delivery['loads'].items()}),
+                True)
     if mode == 'joint':
         old = frame['W'] + exact(frame['cable_before']['U']) + exact(pump['tank_before']['E'])
         old += exact(delivery['before']['S'])
         new = cable['U'] + tank['E'] + bus['S'] + pump['mechanical'] + pump['relief']
         new += gen['loss'] + delivery['served'] + delivery['spill']
+        new += delivery['attempted']
         require(old == new, 'joint balance')
         entries['balance'] = dict(input=old, output=new)
     return dict(tick=tick, interval=[tick, tick+1], sample_id=source, entries=entries)

@@ -12,7 +12,7 @@ from .store import connect, initialize
 from .values import dump, parse
 
 
-COMMANDS = {'joint': ('create', 'step', 'show'),
+COMMANDS = {'joint': ('create', 'step', 'plan', 'show'),
             'float': ('create', 'step', 'resume', 'show'),
             'hydraulic': ('create', 'step', 'fault', 'repair', 'show'),
             'bus': ('create', 'step', 'rearm', 'show')}
@@ -32,6 +32,10 @@ def dispatch(db, command, *, data=None, scene=None, request=None, tick=None):
             return show(db, mode, scene, request, tick)
         finally:
             db.rollback()
+    if action == 'plan':
+        # Planning is read-only: it never closes a contactor, books a receipt
+        # or advances the tick.
+        return write(db, command, data, readonly=True)
     return write(db, command, data)
 
 
