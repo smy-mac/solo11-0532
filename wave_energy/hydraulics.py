@@ -1,7 +1,6 @@
 """Single-action cylinder, valve events and discrete gas accumulator."""
-from fractions import Fraction
-
-from .values import Rejection, clamp, exact, fields, integer, number, require
+from .values import (Rejection, clamp, exact, integer, number,
+                     optional_fields, require)
 
 
 def energy(c, v):
@@ -14,8 +13,13 @@ def accumulator(c, v):
                 E=energy(c, v))
 
 
-def create(c):
-    fields(c, 'L', 'M', 'V0', 'Pa', 'P0', 'k', 'x', 'v', 'V', 'Imax', 'eta')
+def create(c, allow_interval=False):
+    names = ('L', 'M', 'V0', 'Pa', 'P0', 'k', 'x', 'v', 'V', 'Imax', 'eta')
+    if allow_interval:
+        names += ('interval',)
+    optional_fields(c, names)
+    if 'interval' in c:
+        _interval(c)
     L = integer(c, 'L', 1, 1000)
     M = integer(c, 'M', 1, 1000)
     integer(c, 'V0', M + 1, 10000)
@@ -30,6 +34,11 @@ def create(c):
             'accumulators': accumulator(c, v)}
 
 
+def _interval(c):
+    if c.get('interval', 'whole') not in ('whole', 'half'):
+        raise Rejection('INVALID_INTERVAL', field='interval')
+
+
 def maximum(limit, cost, budget):
     low, high = 0, limit + 1
     while high - low > 1:
@@ -41,11 +50,13 @@ def maximum(limit, cost, budget):
     return low
 
 
-def pump(c, cylinder, tank, d, A, parked):
+def pump(c, cylinder, tank, d, A, parked, half=None):
     x, v = cylinder['x'], tank['v']
     x1 = x if parked else clamp(x + d, 0, c['L'])
     q = max(0, x1 - x)
-    room = c['M'] - v
+    # A split tick pumps after the first half: the first-half draw may have
+    # freed cylinder volume, but the second-half pressure gate is the piston.
+    room = (c['L'] if half == 'second' else c['M']) - v
     relief_rate = exact(c['P0']) + exact(c['k']) * c['M']
     old_E = exact(tank['E'])
 
@@ -75,18 +86,36 @@ def pump(c, cylinder, tank, d, A, parked):
     return next_cylinder, pumped, dict(
         before=cylinder, after=next_cylinder, tank_before=tank, tank_pumped=pumped,
         d=d, A=A, q=q, discarded=d - (x1 - x), refill=max(0, x - x1),
+        half=half, room=room,
         candidate=candidate, candidate_a=min(candidate, room),
         candidate_r=max(0, candidate - room), candidate_B=cost(candidate),
         n=settled, a=a, r=r, B=B, relief=relief, mechanical=mechanical, reason=reason)
 
 
-def generate(c, cylinder, tank, g, parked):
+def draw(c, cylinder, tank, m, half=None):
+    """Release m litres and convert them to bus energy for one half second."""
     v = tank['v']
+    eta = exact(c['eta'])
+    m = min(m, v)
+    old_E = exact(tank['E'])
+    D = old_E - energy(c, v - m)
+    G = eta * D
+    loss = D - G
+    end = accumulator(c, v - m)
+    cap = exact(c['V']) * exact(c['Imax'])
+    require(G <= cap and loss >= 0 and 0 <= end['v'] <= c['M']
+            and old_E == end['E'] + G + loss, 'generator balance')
+    return end, dict(m=m, D=D, G=G, G_Wh=G/3600,
+                     current=G/exact(c['V']),
+                     budget=cap, loss=loss, tank_after=end, half=half)
+
+
+def generate(c, cylinder, tank, g, parked, half=None):
     budget = exact(c['V']) * exact(c['Imax'])
     eta = exact(c['eta'])
 
-    def draw(m):
-        return tank['E'] - energy(c, v - m)
+    def cost(m):
+        return eta * (exact(tank['E']) - energy(c, tank['v'] - m))
 
     reasons = []
     if parked or cylinder['locked']:
@@ -94,20 +123,14 @@ def generate(c, cylinder, tank, g, parked):
         if g:
             reasons.append('PARKED' if parked else 'LOCKED')
     else:
-        m = maximum(min(v, g), lambda n: eta * draw(n), budget)
-        if g > v:
+        m = maximum(min(tank['v'], g), cost, budget)
+        if g > tank['v']:
             reasons.append('INSUFFICIENT_OIL')
-        if m < min(v, g):
+        if m < min(tank['v'], g):
             reasons.append('CURRENT_LIMIT')
-    D = draw(m)
-    G = eta * D
-    loss = D - G
-    end = accumulator(c, v - m)
-    require(0 <= G <= budget and loss >= 0 and 0 <= end['v'] <= c['M']
-            and tank['E'] == end['E'] + G + loss, 'generator balance')
-    return end, dict(g=g, m=m, unserved=g-m, reasons=reasons, D=D, G=G,
-                     G_Wh=G/3600, current=G/exact(c['V']), budget=budget,
-                     loss=loss, tank_after=end)
+    end, entry = draw(c, cylinder, tank, m, half)
+    entry.update(g=g, unserved=g - m, reasons=reasons)
+    return end, entry
 
 
 def step(c, cylinder, tank, d, A, data, parked):

@@ -7,12 +7,12 @@ from pathlib import Path
 
 from .audit import audit
 from .demo import demo
-from .service import failure, show, write
+from .service import failure, preview, show, write
 from .store import connect, initialize
 from .values import dump, parse
 
 
-COMMANDS = {'joint': ('create', 'step', 'show'),
+COMMANDS = {'joint': ('create', 'step', 'split', 'preview', 'show'),
             'float': ('create', 'step', 'resume', 'show'),
             'hydraulic': ('create', 'step', 'fault', 'repair', 'show'),
             'bus': ('create', 'step', 'rearm', 'show')}
@@ -30,6 +30,12 @@ def dispatch(db, command, *, data=None, scene=None, request=None, tick=None):
         db.execute('BEGIN')
         try:
             return show(db, mode, scene, request, tick)
+        finally:
+            db.rollback()
+    if action == 'preview':
+        db.execute('BEGIN')
+        try:
+            return preview(db, scene or (data or {}).get('scene_id'), data)
         finally:
             db.rollback()
     return write(db, command, data)

@@ -38,7 +38,8 @@ done
 | --- | --- |
 | `joint create` | `config` 对象内包含 `float`、`hydraulic`、`bus` 三段 |
 | `float create` / `hydraulic create` / `bus create` | `config` 对象内仅含对应段 |
-| `joint step` | `h`、`F`、`g` |
+| `joint step` | `h`、`F`、`g`；半拍场景可另报 `allocation` 对象 `{g1,g2}` |
+| `joint preview` | `tick`、`sample_id`、`h`、`F`、`g`；只读试算，不推进场景 |
 | `float step` | `h`、`F` |
 | `hydraulic step` | `source` 台架来源、`d` 有符号位移、`A` 可用机械能、`g` 请求放液量 |
 | `bus step` | `source` 台架来源、`G` 外部注入的直流能量 |
@@ -54,7 +55,7 @@ done
 | 段 | 字段和校验 |
 | --- | --- |
 | `float` | `Z` 在 1–1000，`z` 在 `[-Z,Z]`，`s` 在 `[0,Z]`，`H` 在 1–1000，`C` 在 `[0,H)`。上述均为整数。`0 < K <= 1000000` N/mm |
-| `hydraulic` | `L,M` 各在 1–1000，`M < V0 <= 10000`，`x` 在 `[0,L]`，`v` 在 `[0,M]`，上述均为整数。`Pa,P0,k,V` 为正，`Imax` 非负，`0 < eta <= 1` |
+| `hydraulic` | `L,M` 各在 1–1000，`M < V0 <= 10000`，`x` 在 `[0,L]`，`v` 在 `[0,M]`，上述均为整数。`Pa,P0,k,V` 为正，`Imax` 非负，`0 < eta <= 1`。联合场景可加可选 `interval`，取 `whole`（默认）或 `half` |
 | `bus` | `Smax > 0`，`0 <= S <= Smax`，`critical > 0`，`ordinary >= 0`。负载功率用 W |
 | 拍输入 | `h` 在 ±1000，`F` 在 ±1000000，台架 `d` 在 ±2000，`g` 在 0–1000，均为整数。台架 `A,G` 非负 |
 
@@ -67,6 +68,19 @@ done
 - 发电选择满足 `eta*(E(v2)-E(v2-m)) <= V*Imax` 的最大整数放液量。未放液量留在蓄能器。母线按关键组、普通组优先级全额供给或切断，再存入容量允许的余额。重接检查下一拍全部 `ON` 负载的总需求，只改变接通状态。
 - 浮子、泵送、发电、母线分别检查能量守恒。联合拍另对波功、三类期初库存、期末库存、供电及全部耗散作总核对。分录分别保留机械滑差、泄压、发电损耗、弃能和各负载供给。事务失败不会消费样本或推进时钟。
 
+## 半拍调度（可选）
+
+联合场景若在 `hydraulic` 配置中写 `"interval":"half"`，则 `joint step` 按半拍办理；缺省 `whole` 的旧库和既有场景仍按整拍规则。半拍拍仍只接收一拍 `h`、`F` 与整数 `g`，把 `g` 分为 `g1+g2` 两段，两段之和必须等于 `g`。
+
+- 前半秒只从拍初油量放液并结算本段供电；随后按整拍升沉交来的位移与机械功泵送一次；后半秒只能从泵后油量放液并供电。
+- 泵送按真正腾出的容积判断泄压或闭锁：后段发电使用泵送之后的阀与锁状态。前半秒泄出的油为泵送让出了容积，但第二半秒的压力门仍由活塞位置决定。
+- 每段发电上限仍为 `V × Imax`，实际放液取整数，能量与损耗按实际放掉的油结算；母线按半秒负载需求分别结算两次，保留关键组优先、断供切除和容量限制。前段溢出的电不能留到后段，已切除的负载不能靠后段来电自行接回。
+- 每段分录写入 `interval="half"` 与 `halves:[第一半,第二半]`；泵送分录记一次，`half="second"`，`room` 为后段实际可接的容积。
+
+`joint preview` 只读试算当前版本与待报样本，列出可办的 `g1/g2` 分配及各自分段发电、供电、泄压或闭锁和期末库存。筛选先保留关键组实际获供半秒数最多者，再保留普通组最多者；供电相同时，若另一分配能同时留下至少同样的液压储能与母线电能且其中一项更多，则淘汰前者。剩余分配按液压储能、母线电能、`g1` 稳定排序，第一条为默认。`joint step` 可省略 `allocation` 采用默认，也可明确报送表中分配；写入时按实账版本重新核定，过期或不可办的分配不会留下实绩。一次成功写入只前进一拍，保留两段实绩与整拍精确平衡；同身份同载荷重送取回原回执，`joint show --request` 的 `executed` 字段可查回实际办理的分配与分段收支。
+
+例如，`Z=s=H=2`、`K=2`、`C=0`、`z=0`，首拍 `h=1`、`F=6000` 交给液压 1 mm 与 6 J；缸 `L=2`、`x=0`，油罐 `M=2`、`V0=10`、`v=2`、`Pa=100`、`P0=k=2`，发电 `V=10`、`Imax=0.5`、`eta=1`，母线 4 J 期初 3 J、关键组每半秒 2 J、普通组禁用。请求 `g=1` 时两种安排都能交足当拍关键用电：先放 `g1=1` 发 5 J、溢出 2 J，随后泵进一格，拍末留 2 L 与 2 J；后放 `g1=0` 先泄压 6 J，后段发 5 J，拍末留 1 L 与 4 J。前者的默认偏好优先保留液压储能，后者优先保留不经发电即可用的电，故两本账在下一拍 `h=1、F=0、g=0` 分别呈现后半秒切除关键组与两段交足。若先登记 `RELIEF_STUCK`，后放会遇到无空间可接的泵送并闭锁，只能选先放；若油罐为空且阀健康，先放无从发电，只能选后放。
+
 例如，`demo/inlet-normal` 第 0 拍记录 `RETENSION`，`A=["39","2"]`、储液 2 L 时 `E=["8","1"]`、`G=["5","1"]`，两组实供分别为 `["2","1"]` 和 `["3","1"]`。`demo/relief-recovery` 第 0 拍候选溢流 2 L，`RELIEF_LOCKOUT` 令实泄压为零，保留 2 L 和 106 kPa。`demo/storm-recovery` 第 0 拍停泊且发电为零，期初 3 J 恰好撑一拍。
 
 | 观察位置 | 理由码或结果 |
@@ -75,6 +89,7 @@ done
 | 时序与身份 | `VERSION_CONFLICT`、`LATE_TICK`、`SKIPPED_TICK`、`REQUEST_CONFLICT`、`EVIDENCE_CONFLICT` |
 | 升沉与脱泊 | `NEGATIVE_WAVE_WORK`、`INSUFFICIENT_MOORING_WORK`、`PARK_GENERATION_MISMATCH`、`NOT_READY_TO_RESUME`、`HYDRAULIC_LOCKED` |
 | 泵送分录 | `ACCEPTED`、`ENERGY_LIMIT`、`INLET_STUCK`、`RELIEF_LOCKOUT`、`LOCKED`、`PARKED` |
+| 半拍调度 | `HALF_TICK_NOT_ENABLED`、`ALLOCATION_NOT_AVAILABLE`、`INVALID_INTERVAL` |
 | 维修 | `INVALID_FAULT`、`VALVE_ALREADY_FAULTED`、`REPAIR_GENERATION_MISMATCH`、`NO_ACTIVE_FAULT`、`REPAIR_CHECK_REQUIRED` |
 | 发电请求未满足 | `INSUFFICIENT_OIL`、`CURRENT_LIMIT`、`PARKED`、`LOCKED` |
 | 供电与重接 | `SUPPLIED`、`INSUFFICIENT_ENERGY`、`CRITICAL_CUT`、`CUT`、`DISABLED`、`UNKNOWN_LOAD`、`LOAD_NOT_CUT`、`CRITICAL_NOT_ON`、`INSUFFICIENT_RESERVE` |

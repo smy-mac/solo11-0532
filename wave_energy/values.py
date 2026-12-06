@@ -50,10 +50,27 @@ def exact(value):
     return Fraction(value)
 
 
+def pair(value):
+    """Canonical JSON pair for an exact quantity."""
+    value = exact(value)
+    return [str(value.numerator), str(value.denominator)]
+
+
 def fields(data, *names):
     if not isinstance(data, dict):
         raise Rejection('INVALID_OBJECT')
     missing = sorted(set(names) - data.keys())
+    extra = sorted(data.keys() - set(names))
+    if missing or extra:
+        raise Rejection('INVALID_FIELDS', missing=missing, extra=extra)
+
+
+def optional_fields(data, names):
+    """Allow keys in ``names`` but only require the non-``interval`` core."""
+    if not isinstance(data, dict):
+        raise Rejection('INVALID_OBJECT')
+    core = tuple(name for name in names if name != 'interval')
+    missing = sorted(set(core) - data.keys())
     extra = sorted(data.keys() - set(names))
     if missing or extra:
         raise Rejection('INVALID_FIELDS', missing=missing, extra=extra)

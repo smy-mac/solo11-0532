@@ -2,9 +2,10 @@
 import json
 import sqlite3
 
-from . import simulation
+from . import half_tick, simulation
 from .store import ASSETS, LEDGERS, Scene
 from .values import InvariantError, Rejection, dump, identity, integer
+
 
 
 def failure(code, **details):
@@ -44,7 +45,10 @@ def lookup_evidence(scene, command, data):
 
 
 def execute(scene, command, data, checkpoint):
-    mode, action = command.split()
+    try:
+        mode, action = command.split()
+    except ValueError:
+        raise Rejection('INVALID_FIELDS', missing=[], extra=[])
     current = scene.row['version'] if scene.row else 0
     expected = integer(data, 'expected_version', 0, 2**63 - 2)
     if expected != current:
@@ -123,19 +127,54 @@ ASSET_VIEW = {'float': ('floats', 'moorings', 'heave_frames'),
               'bus': ('buses', 'critical_loads', 'ordinary_loads', 'bus_entries', 'supply_entries')}
 
 
+def preview(db, name, data):
+    """Read-only trial of the split schedules for the current tick and sample."""
+    from . import heave
+    from .values import fields
+    scene = Scene(db, name)
+    trimmed = {key: value for key, value in data.items() if key != 'scene_id'}
+    fields(trimmed, 'tick', 'sample_id', 'h', 'F', 'g')
+    if not scene.row or scene.row['mode'] != 'joint':
+        return failure('SCENE_NOT_FOUND' if not scene.row else 'ASSET_NOT_FOUND', asset='joint')
+    tick = integer(data, 'tick', 0, 9999)
+    if tick != scene.row['tick']:
+        return failure('LATE_TICK' if tick < scene.row['tick'] else 'SKIPPED_TICK',
+                       current=scene.row['tick'])
+    source = identity(data, 'sample_id')
+    try:
+        g = integer(data, 'g', 0, 1000)
+        c = scene.config()
+        if c['hydraulic'].get('interval') != 'half':
+            raise Rejection('HALF_TICK_NOT_ENABLED')
+        body, cable, frame = heave.step(c['float'], scene.state('floats'),
+                                        scene.state('moorings'), data, False)
+        states = {table: scene.state(table) for table in
+                  ('cylinders', 'accumulators', 'buses', 'critical_loads', 'ordinary_loads')}
+        trial = half_tick.preview(c, half_tick.Context(c, states, data, frame), g)
+    except Rejection as error:
+        return failure(error.code, **error.details)
+    return dict(ok=True, scene_id=name, mode='joint', tick=tick, sample_id=source,
+                next_tick=scene.row['tick'], version=scene.row['version'], **trial)
+
+
 def show(db, mode, name, request=None, tick=None):
     scene = Scene(db, name)
+    if not scene.row:
+        return failure('SCENE_NOT_FOUND')
+    if mode == 'joint' and scene.row['mode'] != mode or mode != 'joint' and mode not in scene.config():
+        return failure('ASSET_NOT_FOUND', asset=mode)
     if request is not None:
         receipt = db.execute('SELECT * FROM receipts WHERE scene_id=? AND request_id=?',
                              (name, request)).fetchone()
         if receipt is None:
             return failure('RECEIPT_NOT_FOUND')
-        return dict(ok=True, command=receipt['command'], payload=json.loads(receipt['payload']),
-                    receipt=json.loads(receipt['result']))
-    if not scene.row:
-        return failure('SCENE_NOT_FOUND')
-    if mode == 'joint' and scene.row['mode'] != mode or mode != 'joint' and mode not in scene.config():
-        return failure('ASSET_NOT_FOUND', asset=mode)
+        result = dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
+                      next_tick=scene.row['tick'], command=receipt['command'],
+                      payload=json.loads(receipt['payload']),
+                      receipt=json.loads(receipt['result']))
+        if mode == 'joint' and receipt['command'] == 'joint step':
+            result['executed'] = replay_allocation(db, scene, receipt)
+        return result
     tables = (*ASSETS, *LEDGERS) if mode == 'joint' else ASSET_VIEW[mode]
     state = {table: scene.state(table) for table in tables if table in ASSETS}
     history = {table: scene.records(table) for table in (*tables, 'samples', 'maintenance')
@@ -146,3 +185,21 @@ def show(db, mode, name, request=None, tick=None):
     return dict(ok=True, scene_id=name, mode=scene.row['mode'], version=scene.row['version'],
                 next_tick=scene.row['tick'], config=scene.config(),
                 initial=json.loads(scene.row['initial']), state=state, history=history)
+
+
+def replay_allocation(db, scene, receipt):
+    """Report the half allocation recorded by a committed joint receipt."""
+    result = json.loads(receipt['result'])
+    if not result.get('ok'):
+        return None
+    tick = result.get('tick')
+    rows = {table: [row['payload'] for row in scene.records(table) if row['tick'] == tick]
+            for table in ('generation_entries', 'bus_entries', 'supply_entries')}
+    generation = (rows['generation_entries'] or [{}])[0]
+    if generation.get('interval') != 'half':
+        return dict(interval='whole', tick=tick, allocation=result.get('allocation'),
+                    entries={table: rows[table] for table in rows})
+    halves = generation.get('halves') or [{}, {}]
+    return dict(interval='half', tick=tick,
+                allocation=dict(g1=halves[0].get('g'), g2=halves[1].get('g')),
+                generation=halves, bus=rows['bus_entries'], supply=rows['supply_entries'])
